@@ -29,21 +29,7 @@ struct MergeRequestRow: View {
                     Spacer(minLength: Space.xs)
                     trailingSlot
                 }
-                HStack(spacing: Space.s) {
-                    if item.primaryReason != .draft {
-                        ReasonChip(reason: item.primaryReason, otherReasons: item.attention.secondaryReasons)
-                    }
-                    Text(mr.project.name + " " + mr.reference)
-                        .font(Typo.meta)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(mr.project.nameWithNamespace + " " + mr.reference + " · " + mr.sourceBranch + " → " + mr.targetBranch)
-                        .layoutPriority(-1)
-                    Spacer(minLength: Space.xs)
-                    StatusCluster(item: item, onOpenPipeline: { actions.openPipeline(item) })
-                        .opacity(item.isStale ? 0.55 : 1)
-                }
+                metadataLine
             }
         }
         .padding(.horizontal, Metrics.rowPaddingH)
@@ -61,6 +47,35 @@ struct MergeRequestRow: View {
         .accessibilityAction { actions.open(item) }
         .accessibilityAction(named: "Copy link") { actions.copyLink(item) }
         .accessibilityAction(named: "Open pipeline") { actions.openPipeline(item) }
+    }
+
+    /// Reason chip, project and reference, then the status cluster.
+    private var metadataLine: some View {
+        HStack(spacing: Space.s) {
+            if item.primaryReason != .draft {
+                ReasonChip(reason: item.primaryReason, otherReasons: item.attention.secondaryReasons)
+            }
+            Text(projectReference)
+                .font(Typo.meta)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(projectReferenceHelp)
+                .layoutPriority(-1)
+            Spacer(minLength: Space.xs)
+            StatusCluster(item: item, onOpenPipeline: { actions.openPipeline(item) })
+                .opacity(item.isStale ? 0.55 : 1)
+        }
+    }
+
+    private var projectReference: String {
+        let mr = item.mergeRequest
+        return "\(mr.project.name) \(mr.reference)"
+    }
+
+    private var projectReferenceHelp: String {
+        let mr = item.mergeRequest
+        return "\(mr.project.nameWithNamespace) \(mr.reference) · \(mr.sourceBranch) → \(mr.targetBranch)"
     }
 
     private var title: some View {
