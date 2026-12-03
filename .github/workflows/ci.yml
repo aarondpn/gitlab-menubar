@@ -1,0 +1,70 @@
+name: CI
+
+# No push trigger for main: pull_request already tests the merge result, and
+# macOS runners are slow to come by. Use workflow_dispatch to run it on demand.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Keep in sync with the other workflow: both must build with the same toolchain.
+env:
+  XCODE_VERSION: "26.6"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: macos-26
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Select Xcode
+        run: sudo xcode-select -switch "/Applications/Xcode_${XCODE_VERSION}.app"
+
+      # All logic (models, attention rules, GitLab client, diffing, scheduling) lives in the
+      # GitLabKit package, so its tests run without building the app.
+      - name: Run tests
+        run: swift test --package-path Packages/GitLabKit
+
+  build:
+    name: Build app
+    runs-on: macos-26
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Select Xcode
+        run: sudo xcode-select -switch "/Applications/Xcode_${XCODE_VERSION}.app"
+
+      # Mirrors the Release workflow's build flags so a change that would break
+      # the universal release build fails here first.
+      - name: Build GitLabMenubar.app (universal, ad-hoc signed)
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project gitlab-menubar.xcodeproj \
+            -target gitlab-menubar \
+            -configuration Release \
+            SYMROOT="$PWD/build" \
+            OBJROOT="$PWD/build/Intermediates" \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="-" \
+            DEVELOPMENT_TEAM="" \
+            CODE_SIGNING_REQUIRED=YES \
+            CODE_SIGNING_ALLOWED=YES \
+            OTHER_CODE_SIGN_FLAGS="--timestamp=none" \
+            build
+          codesign --verify --deep --strict --verbose=2 build/Release/GitLabMenubar.app
