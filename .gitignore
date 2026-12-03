@@ -1,0 +1,20 @@
+# Xcode
+build/
+DerivedData/
+*.xcodeproj/xcuserdata/
+# Index store that command-line Debug builds with a custom SYMROOT can leave behind (empty -index-store-path)
+*.xcodeproj/-Xcc/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcshareddata/
+xcuserdata/
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Packages/GitLabKit/Package.resolved
+
+# macOS
+.DS_Store
+
+# Claude Code
+.claude/
