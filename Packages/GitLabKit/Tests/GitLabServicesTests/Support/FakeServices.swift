@@ -6,6 +6,8 @@ import GitLabCore
 final class FakeNotificationService: NotificationService {
     var status: NotificationAuthorization = .authorized
     var statusAfterRequest: NotificationAuthorization = .authorized
+    /// System error a request reports (e.g. macOS refusing without asking).
+    var errorAfterRequest: String?
     private(set) var posted: [NotificationContent] = []
     private(set) var activateCount = 0
     private(set) var requestCount = 0
@@ -25,10 +27,10 @@ final class FakeNotificationService: NotificationService {
     /// Simulates a click on a notification carrying arbitrary data.
     func click(url: URL, instanceID: UUID?) { onOpen?(url, instanceID) }
     func authorizationStatus() async -> NotificationAuthorization { status }
-    func requestAuthorization() async -> NotificationAuthorization {
+    func requestAuthorization() async -> NotificationPermissionResult {
         requestCount += 1
         status = statusAfterRequest
-        return status
+        return NotificationPermissionResult(granted: status.canDeliver, status: status, errorMessage: errorAfterRequest)
     }
     func post(_ content: NotificationContent) async { posted.append(content) }
     func clear() { posted.removeAll() }

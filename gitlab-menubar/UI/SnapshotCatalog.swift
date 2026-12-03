@@ -97,6 +97,9 @@ enum SnapshotCatalog {
             ("settings-instances-empty", .onboarding, .instances),
             ("settings-notifications-not-requested", .onboarding, .notifications),
             ("settings-notifications-denied", .notificationsDenied, .notifications),
+            ("settings-notifications-requesting", .notificationsRequesting, .notifications),
+            ("settings-notifications-refused", .notificationsRefused, .notifications),
+            ("settings-notifications-refused-outside-applications", .notificationsRefusedOutsideApplications, .notifications),
         ]
         for (name, scenario, tab) in variants {
             let model = AppModel.preview(scenario, now: now)

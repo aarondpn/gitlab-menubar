@@ -44,8 +44,12 @@ public protocol AppBackend: AnyObject {
     /// Settings changed (already persisted by the model). Apply interval, launch at login, etc.
     func settingsDidChange(_ settings: AppSettings)
 
-    /// Ask macOS for notification permission and report the result via `setNotificationAuthorization`.
+    /// Ask macOS for notification permission and report the result via
+    /// `finishNotificationPermissionRequest` (with where the running app lives).
     func requestNotificationPermission() async
+
+    /// Read the current notification permission and report it via `setNotificationAuthorization`.
+    func refreshNotificationAuthorization() async
 
     /// Post a sample notification so the user can check the style.
     func sendTestNotification() async

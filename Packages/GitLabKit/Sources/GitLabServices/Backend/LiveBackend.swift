@@ -25,6 +25,8 @@ public final class LiveBackend: AppBackend {
         var clock: ServiceClock
         /// Opens a URL in the default browser (only ever called with URLs that passed `LinkPolicy`).
         var openURL: @MainActor (URL) -> Void
+        /// Where the running app lives (explains a refused notification permission request).
+        var appLocation: AppInstallLocation = AppIdentity.installLocation
     }
 
     let dependencies: Dependencies
@@ -119,14 +121,21 @@ public final class LiveBackend: AppBackend {
     }
 
     public func requestNotificationPermission() async {
-        let status = await dependencies.notifications.requestAuthorization()
-        model?.setNotificationAuthorization(status)
+        let result = await dependencies.notifications.requestAuthorization()
+        model?.finishNotificationPermissionRequest(result, appLocation: dependencies.appLocation)
+    }
+
+    public func refreshNotificationAuthorization() async {
+        await updateNotificationAuthorization()
     }
 
     public func sendTestNotification() async {
-        var status = await dependencies.notifications.authorizationStatus()
-        if status == .notDetermined { status = await dependencies.notifications.requestAuthorization() }
-        model?.setNotificationAuthorization(status)
+        let status = await dependencies.notifications.authorizationStatus()
+        if status == .notDetermined {
+            await requestNotificationPermission()
+        } else {
+            model?.setNotificationAuthorization(status)
+        }
         let playSound = model?.settings.notifications.playSound ?? true
         await dependencies.notifications.post(NotificationComposer.testContent(playSound: playSound))
     }

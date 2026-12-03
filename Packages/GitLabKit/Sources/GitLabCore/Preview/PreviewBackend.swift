@@ -29,6 +29,13 @@ public enum PreviewScenario: String, CaseIterable, Hashable, Sendable, Identifia
     case multipleInstancesOneFailing
     /// Populated (one instance), notifications turned off in System Settings.
     case notificationsDenied
+    /// Populated (one instance), a notification permission request waiting for macOS.
+    case notificationsRequesting
+    /// Populated (one instance), macOS refused the permission request without asking; the app runs
+    /// from /Applications (so a duplicate copy is the likely cause).
+    case notificationsRefused
+    /// Like `notificationsRefused`, but the app runs from ~/Downloads.
+    case notificationsRefusedOutsideApplications
 
     public var id: String { rawValue }
 
@@ -48,6 +55,9 @@ public enum PreviewScenario: String, CaseIterable, Hashable, Sendable, Identifia
         case .tokenExpiringSoon: "Token expiring soon"
         case .multipleInstancesOneFailing: "Two instances, one failing"
         case .notificationsDenied: "Notifications denied"
+        case .notificationsRequesting: "Notification permission requested"
+        case .notificationsRefused: "Notifications refused by macOS"
+        case .notificationsRefusedOutsideApplications: "Notifications refused by macOS (outside Applications)"
         }
     }
 }
@@ -145,6 +155,11 @@ public final class PreviewBackend: AppBackend {
             model.setInstances(instances)
             model.apply(Fixtures.primarySnapshot(now: now))
             model.setNotificationAuthorization(.denied)
+        case .notificationsRequesting, .notificationsRefused, .notificationsRefusedOutsideApplications:
+            instances = [primary]
+            model.setInstances(instances)
+            model.apply(Fixtures.primarySnapshot(now: now))
+            startNotificationScenario(model)
         }
     }
 
@@ -232,13 +247,46 @@ public final class PreviewBackend: AppBackend {
     public func settingsDidChange(_ settings: AppSettings) {}
 
     public func requestNotificationPermission() async {
-        await pause(0.3)
-        model?.setNotificationAuthorization(scenario == .notificationsDenied ? .denied : .authorized)
+        await pause(1.2)
+        model?.finishNotificationPermissionRequest(permissionResult, appLocation: appLocation)
     }
+
+    public func refreshNotificationAuthorization() async {}
 
     public func sendTestNotification() async {}
 
     // MARK: Private
+
+    /// Where the demo app "runs from" (only the refusal scenarios care).
+    private var appLocation: AppInstallLocation {
+        scenario == .notificationsRefusedOutsideApplications ? Fixtures.downloadedAppLocation : Fixtures.installedAppLocation
+    }
+
+    /// What a permission request answers in this scenario.
+    private var permissionResult: NotificationPermissionResult {
+        switch scenario {
+        case .notificationsDenied: NotificationPermissionResult(granted: false, status: .denied)
+        case .notificationsRefused, .notificationsRefusedOutsideApplications: Fixtures.refusedPermissionResult
+        default: NotificationPermissionResult(granted: true, status: .authorized)
+        }
+    }
+
+    private func startNotificationScenario(_ model: AppModel) {
+        model.setNotificationAuthorization(.notDetermined)
+        switch scenario {
+        case .notificationsRequesting:
+            model.beginNotificationPermissionRequest()
+            if simulatesLatency {
+                Task { [weak self] in
+                    await self?.pause(2)
+                    self?.model?.finishNotificationPermissionRequest(NotificationPermissionResult(granted: true, status: .authorized),
+                                                                     appLocation: Fixtures.installedAppLocation)
+                }
+            }
+        default:
+            model.finishNotificationPermissionRequest(Fixtures.refusedPermissionResult, appLocation: appLocation)
+        }
+    }
 
     private func snapshot(for instance: GitLabInstance) -> InstanceSnapshot {
         let date = Date.now

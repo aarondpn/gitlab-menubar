@@ -298,7 +298,10 @@ struct AppModelTests {
 @MainActor
 final class SpyBackend: AppBackend {
     var settingsChanges: [AppSettings] = []
-    func start(model: AppModel) { model.setInstances([]) }
+    func start(model: AppModel) {
+        self.model = model
+        model.setInstances([])
+    }
     func refreshNow() async {}
     func popoverDidOpen() {}
     func validate(baseURL: URL, token: String) async throws(GitLabError) -> TokenValidation { throw .unauthorized }
@@ -307,6 +310,18 @@ final class SpyBackend: AppBackend {
     func updateInstance(_ instance: GitLabInstance, token: String?) async throws(GitLabError) { updates.append((instance, token)) }
     func removeInstance(id: UUID) async {}
     func settingsDidChange(_ settings: AppSettings) { settingsChanges.append(settings) }
-    func requestNotificationPermission() async {}
+    /// Reported by `requestNotificationPermission` (nil: report nothing).
+    var permissionResult: NotificationPermissionResult?
+    var appLocation = AppInstallLocation(bundleURL: URL(filePath: "/Applications/GitLabMenubar.app"), homeDirectory: URL(filePath: "/Users/tester"))
+    /// The model's `isRequestingNotificationPermission` while the backend was asked.
+    var sawRequestInFlight: [Bool] = []
+    /// Reported by `refreshNotificationAuthorization`.
+    var currentAuthorization: NotificationAuthorization = .notDetermined
+    weak var model: AppModel?
+    func requestNotificationPermission() async {
+        sawRequestInFlight.append(model?.isRequestingNotificationPermission ?? false)
+        if let permissionResult { model?.finishNotificationPermissionRequest(permissionResult, appLocation: appLocation) }
+    }
+    func refreshNotificationAuthorization() async { model?.setNotificationAuthorization(currentAuthorization) }
     func sendTestNotification() async {}
 }

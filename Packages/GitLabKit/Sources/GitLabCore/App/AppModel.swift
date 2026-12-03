@@ -32,6 +32,8 @@ public final class AppModel {
     public private(set) var tokenExpiries: [UUID: TokenExpiryInfo] = [:]
     /// System notification permission.
     public private(set) var notificationAuthorization: NotificationAuthorization = .notDetermined
+    /// Progress and outcome of the last permission request started from Settings.
+    public private(set) var notificationPermissionRequest: NotificationPermissionRequestState = .idle
     /// All rows of all enabled instances, classified and sorted (no filter/search applied).
     public private(set) var allItems: [MergeRequestItem] = []
 
@@ -88,6 +90,19 @@ public final class AppModel {
 
     /// Enabled instances, in display order.
     public var enabledInstances: [GitLabInstance] { instances.filter(\.isEnabled) }
+
+    /// A notification permission request is waiting for macOS.
+    public var isRequestingNotificationPermission: Bool { notificationPermissionRequest == .requesting }
+
+    /// Explanation for Settings when the last permission request did not settle the permission
+    /// (refused by macOS without asking, or no decision). Nil otherwise.
+    public var notificationPermissionNotice: NotificationPermissionNotice? {
+        switch notificationPermissionRequest {
+        case .refusedWithoutAsking(let refusal): .refused(refusal)
+        case .undecided: .undecided
+        case .idle, .requesting: nil
+        }
+    }
 
     /// Show the onboarding flow (no instance configured).
     public var needsOnboarding: Bool { hasLoadedInstances && instances.isEmpty }
@@ -367,9 +382,20 @@ public final class AppModel {
         await backend.removeInstance(id: id)
     }
 
-    /// Asks macOS for notification permission.
+    /// Asks macOS for notification permission. Ignored while a request is in flight; the outcome
+    /// ends up in `notificationAuthorization` and `notificationPermissionRequest`.
     public func requestNotificationPermission() async {
+        guard !isRequestingNotificationPermission else { return }
+        beginNotificationPermissionRequest()
         await backend.requestNotificationPermission()
+        // A backend that reported nothing leaves no spinner behind.
+        if isRequestingNotificationPermission { notificationPermissionRequest = .idle }
+    }
+
+    /// Re-reads the system notification permission (e.g. when the Settings window becomes active
+    /// again: the user may have changed it in System Settings).
+    public func refreshNotificationAuthorization() async {
+        await backend.refreshNotificationAuthorization()
     }
 
     /// Posts a sample notification.
@@ -512,9 +538,30 @@ public final class AppModel {
         tokenExpiries[instanceID] = info
     }
 
-    /// Records the system notification permission.
+    /// Records the system notification permission. A settled permission (anything but
+    /// `.notDetermined`) clears the notice of an earlier refused or undecided request.
     public func setNotificationAuthorization(_ authorization: NotificationAuthorization) {
         notificationAuthorization = authorization
+        if authorization != .notDetermined, notificationPermissionRequest != .requesting {
+            notificationPermissionRequest = .idle
+        }
+    }
+
+    /// A permission request started (the intent calls this itself; previews may call it directly).
+    public func beginNotificationPermissionRequest() {
+        notificationPermissionRequest = .requesting
+    }
+
+    /// A permission request finished: records the resulting permission and, when macOS refused
+    /// without asking or nothing was decided, keeps that for the Settings notice.
+    /// `appLocation` is where the running app lives (part of the explanation of a refusal).
+    public func finishNotificationPermissionRequest(_ result: NotificationPermissionResult, appLocation: AppInstallLocation) {
+        notificationAuthorization = result.status
+        notificationPermissionRequest = switch result.outcome {
+        case .decided: .idle
+        case .refusedWithoutAsking: .refusedWithoutAsking(NotificationPermissionRefusal(errorMessage: result.errorMessage, appLocation: appLocation))
+        case .undecided: .undecided
+        }
     }
 
     /// Replaces settings from the backend side (e.g. launch-at-login registration failed and was

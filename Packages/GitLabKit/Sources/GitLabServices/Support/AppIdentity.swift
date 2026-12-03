@@ -1,4 +1,5 @@
 import Foundation
+import GitLabCore
 
 /// Identity of the running app, with fallbacks for unit tests and command-line hosts
 /// (no app bundle there, so `Bundle.main.bundleIdentifier` can be nil or a tool name).
@@ -23,6 +24,12 @@ enum AppIdentity {
     /// SMAppService) only work there.
     static var isAppBundle: Bool {
         Bundle.main.bundleURL.pathExtension == "app"
+    }
+
+    /// Where the running bundle lives (symlinks resolved), for explaining refused notification requests.
+    static var installLocation: AppInstallLocation {
+        AppInstallLocation(bundleURL: Bundle.main.bundleURL.resolvingSymlinksInPath(),
+                           homeDirectory: FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath())
     }
 
     /// `User-Agent` header, e.g. "GitLabMenubar/1.2.0 (macOS 15.3.1)".

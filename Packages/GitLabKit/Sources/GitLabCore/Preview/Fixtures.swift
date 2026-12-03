@@ -223,3 +223,19 @@ public enum Fixtures {
                                scopes: ["read_api"], expiresAt: now.addingTimeInterval(90 * 86_400), tokenName: "GitLab Menubar")
     }
 }
+
+// MARK: Notification permission
+
+extension Fixtures {
+    /// An invented home folder for the app-location fixtures.
+    public static let homeDirectory = URL(filePath: "/Users/preview", directoryHint: .isDirectory)
+    /// The app installed in /Applications.
+    public static let installedAppLocation = AppInstallLocation(
+        bundleURL: URL(filePath: "/Applications/GitLabMenubar.app", directoryHint: .isDirectory), homeDirectory: homeDirectory)
+    /// The app started from ~/Downloads.
+    public static let downloadedAppLocation = AppInstallLocation(
+        bundleURL: URL(filePath: "/Users/preview/Downloads/GitLabMenubar.app", directoryHint: .isDirectory), homeDirectory: homeDirectory)
+    /// macOS refusing a permission request without asking (as seen with duplicate app copies).
+    public static let refusedPermissionResult = NotificationPermissionResult(
+        granted: false, status: .notDetermined, errorMessage: "Notifications are not allowed for this application")
+}

@@ -44,16 +44,20 @@ final class UserNotificationService: NotificationService {
         }
     }
 
-    func requestAuthorization() async -> NotificationAuthorization {
-        guard let center = notificationCenter() else { return .denied }
-        let granted: Bool = await withCheckedContinuation { continuation in
+    func requestAuthorization() async -> NotificationPermissionResult {
+        guard let center = notificationCenter() else { return NotificationPermissionResult(granted: false, status: .denied) }
+        let (granted, errorMessage): (Bool, String?) = await withCheckedContinuation { continuation in
             center.requestAuthorization(options: [.alert, .sound]) { granted, error in
-                if let error { Log.notifications.error("Authorization request failed: \(error.localizedDescription, privacy: .public)") }
-                continuation.resume(returning: granted)
+                if let error {
+                    let nsError = error as NSError
+                    Log.notifications.error("Authorization request failed (\(nsError.domain, privacy: .public) \(nsError.code)): \(nsError.localizedDescription, privacy: .public)")
+                }
+                continuation.resume(returning: (granted, error?.localizedDescription))
             }
         }
-        Log.notifications.info("Notification permission granted: \(granted)")
-        return await authorizationStatus()
+        let result = NotificationPermissionResult(granted: granted, status: await authorizationStatus(), errorMessage: errorMessage)
+        Log.notifications.info("Notification permission granted: \(granted), status: \(result.status.rawValue, privacy: .public), outcome: \(String(describing: result.outcome), privacy: .public)")
+        return result
     }
 
     func post(_ content: NotificationContent) async {

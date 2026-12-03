@@ -27,8 +27,9 @@ protocol NotificationService: AnyObject {
     func activate(onOpen: @escaping @MainActor @Sendable (URL, UUID?) -> Void)
     /// Current permission.
     func authorizationStatus() async -> NotificationAuthorization
-    /// Asks for permission (shows the system prompt once) and returns the resulting state.
-    func requestAuthorization() async -> NotificationAuthorization
+    /// Asks for permission (macOS shows its request once) and returns what happened: the system's
+    /// answer, the permission afterwards and the system error, if any.
+    func requestAuthorization() async -> NotificationPermissionResult
     /// Posts one notification. Failures are logged, never thrown.
     func post(_ content: NotificationContent) async
 }

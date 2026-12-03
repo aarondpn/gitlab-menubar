@@ -27,6 +27,10 @@ final class BackendHarness {
     /// Answers a request instead of the fake servers when it returns non-nil (may suspend).
     typealias Intercept = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)?
 
+    /// Where the app "runs from" in tests: a build folder outside the Applications folders.
+    static let appLocation = AppInstallLocation(bundleURL: URL(filePath: "/tmp/build/Debug/GitLabMenubar.app", directoryHint: .isDirectory),
+                                                homeDirectory: URL(filePath: "/Users/tester", directoryHint: .isDirectory))
+
     init(instances: [GitLabInstance] = [], tokens: [UUID: String] = [:], records: [UUID: CachedInstanceRecord] = [:],
          server: FakeGitLabServer = FakeGitLabServer(), settings: AppSettings = AppSettings(), intercept: Intercept? = nil) {
         self.server = server
@@ -43,7 +47,7 @@ final class BackendHarness {
         backend = LiveBackend(dependencies: .init(
             transport: transport, tokenStore: self.tokens, snapshotCache: cache, notifications: notifications,
             launchAtLogin: launchAtLogin, systemEvents: systemEvents, clock: clock.serviceClock,
-            openURL: { [opener] url in opener.urls.append(url) }
+            openURL: { [opener] url in opener.urls.append(url) }, appLocation: Self.appLocation
         ))
         model = AppModel(backend: backend, settingsStore: store)
     }
@@ -372,6 +376,45 @@ struct LiveBackendTests {
         harness.notifications.statusAfterRequest = .denied
         await harness.model.requestNotificationPermission()
         #expect(harness.model.notificationAuthorization == .denied)
+        #expect(harness.model.notificationPermissionRequest == .idle)
+        harness.stop()
+    }
+
+    @Test func permissionRefusedWithoutAskingReachesTheModel() async {
+        let harness = BackendHarness()
+        harness.notifications.status = .notDetermined
+        harness.notifications.statusAfterRequest = .notDetermined
+        harness.notifications.errorAfterRequest = "Notifications are not allowed for this application"
+        harness.model.start()
+        await harness.model.requestNotificationPermission()
+        let refusal = NotificationPermissionRefusal(errorMessage: "Notifications are not allowed for this application",
+                                                    appLocation: BackendHarness.appLocation)
+        #expect(harness.model.notificationPermissionRequest == .refusedWithoutAsking(refusal))
+        #expect(harness.model.notificationAuthorization == .notDetermined)
+        #expect(harness.model.notificationPermissionNotice?.isLocationLikelyCause == true)
+        #expect(harness.model.notificationPermissionNotice?.location == "Running from /tmp/build/Debug")
+
+        // Still undetermined on a later check: the notice stays.
+        await harness.model.refreshNotificationAuthorization()
+        #expect(harness.model.notificationPermissionNotice != nil)
+
+        // The user allowed it after all (e.g. in System Settings): the notice goes away.
+        harness.notifications.status = .authorized
+        await harness.model.refreshNotificationAuthorization()
+        #expect(harness.model.notificationAuthorization == .authorized)
+        #expect(harness.model.notificationPermissionNotice == nil)
+        harness.stop()
+    }
+
+    @Test func testNotificationReportsARefusedRequest() async {
+        let harness = BackendHarness()
+        harness.notifications.status = .notDetermined
+        harness.notifications.statusAfterRequest = .notDetermined
+        harness.notifications.errorAfterRequest = "Notifications are not allowed for this application"
+        harness.model.start()
+        await harness.model.sendTestNotification()
+        #expect(harness.notifications.requestCount == 1)
+        #expect(harness.model.notificationPermissionNotice?.kind == .refusedWithoutAsking)
         harness.stop()
     }
 
